@@ -1,78 +1,14 @@
 require('dotenv').config()
 const express = require('express');
 var cors = require('cors')
-const jwt = require('jsonwebtoken');
 const app = express()
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
-const admin = require("firebase-admin");
 const port = process.env.PORT || 3000;
-
-const serviceAccount = require("./smart-deals-firebase-adminsdk.json");
 const e = require('express');
-
-admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
-});
 
 
 app.use(cors())
 app.use(express.json())
-
-const logger = (req, res, next) => {
-    console.log("logger information");
-    next()
-}
-
-const verifyFireBaseToken = async (req, res, next) => {
-    // console.log("in the verify middleware", req.headers.authorization);
-
-    if (!req.headers.authorization) {
-        return res.status(401).send({ message: "unauthorized access" });
-    }
-
-    const token = req.headers.authorization.split(' ')[1]
-    if (!token) {
-        return res.status(401).send({ message: "unauthorized access" });
-    }
-
-    //verify id token
-    try {
-        const tokenInfo = await admin.auth().verifyIdToken(token);
-        req.token_email = tokenInfo.email;
-        console.log("after token validation", tokenInfo);
-        next()
-    }
-    catch {
-        console.log("invalid");
-        return res.status(401).send({ message: "unauthorized access" });
-    }
-
-}
-
-const verifyJWTToken = (req, res, next) => {
-    console.log("in middleware", req.headers);
-
-    if (!req.headers.authorization) {
-        return res.status(401).send({ message: "unauthorized access" });
-    }
-
-    const token = req.headers.authorization.split(' ')[1];
-
-    if (!token) {
-        return res.status(401).send({ message: "unauthorized access" });
-    }
-
-    jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-        if (err) {
-            return res.status(401).send({ message: "unauthorized accesss" });
-        }
-        req.token_email = decoded.email
-
-        next()
-
-    })
-
-}
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.q3bebek.mongodb.net/?appName=Cluster0`;
 
@@ -92,13 +28,6 @@ async function run() {
         const productsCollection = smartdb.collection("products");
         const bidsCollection = smartdb.collection("bids");
         const usersCollection = smartdb.collection("users");
-
-        //jwt related api's
-        app.post('/getToken', (req, res) => {
-            const loggedUser = req.body
-            const token = jwt.sign(loggedUser, process.env.JWT_SECRET, { expiresIn: '1h' })
-            res.send({ token: token })
-        })
 
         //users related api's
         app.post("/users", async (req, res) => {
@@ -177,7 +106,7 @@ async function run() {
 
         //bids related api's
 
-        app.get("/bids", verifyJWTToken, async (req, res) => {
+        app.get("/bids", async (req, res) => {
 
             const email = req.query.email;
             const query = {};
@@ -185,30 +114,10 @@ async function run() {
                 query.buyer_email = email;
             }
 
-            //verify user have access to see this data
-            if(email !== req.token_email){
-                return res.status(403).send({message: "forbidden access"});
-            }
-
             const result = await bidsCollection.find(query).toArray();
             res.send(result);
         })
 
-        // app.get("/bids", logger, verifyFireBaseToken, async (req, res) => {
-        //     // console.log("header",req.headers);
-        //     // console.log(req);
-
-        //     const email = req.query.email;
-        //     const query = {};
-        //     if (email) {
-        //         if (email !== req.token_email) {
-        //             return res.status(403).send({ message: "forbidden access" })
-        //         }
-        //         query.buyer_email = email;
-        //     }
-        //     const result = await bidsCollection.find(query).toArray();
-        //     res.send(result);
-        // })
 
         app.get("/bids/:id", async (req, res) => {
             const id = req.params.id;
@@ -217,7 +126,7 @@ async function run() {
             res.send(result);
         })
 
-        app.get("/products/bids/:productId", verifyFireBaseToken, async (req, res) => {
+        app.get("/products/bids/:productId", async (req, res) => {
             const productId = req.params.productId;
             const query = { product: productId };
             const result = await bidsCollection.find(query).sort({ bid_price: -1 }).toArray();
